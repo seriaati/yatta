@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime
 from typing import Any
 
-from pydantic import Field, field_validator
+from pydantic import AliasPath, Field, field_validator
 
 from ..enums import CombatType, PathType
 from ..utils import format_str, replace_placeholders
@@ -582,6 +582,9 @@ class CharacterDetail(BaseModel):
         ascension: A list of materials required for ascension across all ranks.
         script: Container for character stories and voice lines.
         release_at: Datetime object representing the release timestamp (optional).
+        has_enhancement: Whether the character has a character enhancement.
+        enhanced_traces: The traces with character enhancement on, if the character has one.
+        enhanced_eidolons: The eidolons with character enhancement on, if the character has one.
     """
 
     id: int
@@ -599,16 +602,26 @@ class CharacterDetail(BaseModel):
     ascension: list[CharacterAscensionItem]
     script: CharacterScript
     release_at: datetime.datetime | None = Field(None, alias="release")
+    has_enhancement: bool = Field(False, alias="enhancement")
+    # The API keys enhancement data by "1" even though enhancement is a single on/off toggle.
+    enhanced_traces: CharacterTraces | None = Field(
+        None, validation_alias=AliasPath("enhancementList", "traces", "1")
+    )
+    enhanced_eidolons: list[CharacterEidolon] | None = Field(
+        None, validation_alias=AliasPath("enhancementList", "eidolons", "1")
+    )
 
     @field_validator("icon", mode="before")
     @classmethod
     def __convert_icon(cls, v: str) -> str:
         return f"https://sr.yatta.moe/hsr/assets/UI/avatar/{v}.png"
 
-    @field_validator("eidolons", mode="before")
+    @field_validator("eidolons", "enhanced_eidolons", mode="before")
     @classmethod
-    def __convert_eidolons(cls, v: dict[str, dict[str, Any]]) -> list[CharacterEidolon]:
-        return [CharacterEidolon(**v[s]) for s in v]
+    def __convert_eidolons(
+        cls, v: dict[str, dict[str, Any]] | None
+    ) -> list[CharacterEidolon] | None:
+        return None if v is None else [CharacterEidolon(**v[s]) for s in v]
 
     @field_validator("ascension", mode="before")
     @classmethod
@@ -660,6 +673,7 @@ class Character(BaseModel):
         route: The API route for this character.
         beta: Whether the character is currently in beta.
         release_at: Datetime object representing the release timestamp (optional).
+        has_enhancement: Whether the character has a character enhancement.
     """
 
     id: int
@@ -670,6 +684,7 @@ class Character(BaseModel):
     route: str
     beta: bool = Field(False)
     release_at: datetime.datetime | None = Field(None, alias="release")
+    has_enhancement: bool = Field(False, alias="enhancement")
 
     @field_validator("icon", mode="before")
     @classmethod
