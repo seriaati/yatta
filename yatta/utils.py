@@ -16,28 +16,18 @@ def format_str(text: str) -> str:
     return remove_ruby_tags(replace_pronouns(re.sub(clean, "", text).replace("\\n", "\n")))
 
 
-def find_next_letter(text: str, placeholder: str) -> str:
-    """Find the next letter after a placeholder in a string.
-
-    Args:
-        text: The string to search within.
-        placeholder: The placeholder string to find.
-
-    Returns:
-        The character immediately following the placeholder.
-    """
-    index = text.find(placeholder)
-    index += len(placeholder)
-    return text[index]
+# Matches game placeholders like "#1[i]%" or "#2[f1]%": param index, then [i] (whole number)
+# or [fN] (N decimal places), then an optional "%" meaning the param is a ratio to show x100.
+PLACEHOLDER_PATTERN = re.compile(r"#(\d+)\[(?:i|f(\d+))\](%?)")
 
 
 def replace_placeholders(
-    string: str, params: dict[str, list[float | int]] | list[int] | None
+    string: str, params: dict[str, list[float | int]] | list[float | int] | None
 ) -> str:
     """Replace placeholders in a string with values from parameters.
 
-    Handle both list-based and dictionary-based parameters.
-    Multiply values by 100 if the character following the placeholder is '%'.
+    Handle both list-based and dictionary-based parameters; for dictionaries, the first value
+    of each list is used. Placeholders without a matching parameter are left as they are.
 
     Args:
         string: The string containing placeholders.
@@ -48,21 +38,24 @@ def replace_placeholders(
     """
     if params is None:
         return string
-    if isinstance(params, list):
-        for i, value in enumerate(params):
-            placeholder = f"#i[{i}]"
-            if placeholder in string:
-                value_ = value * 100 if find_next_letter(string, placeholder) == "%" else value
-                string = string.replace(placeholder, str(value_))
-        return string
-    for key, values in params.items():
-        value = values[0]
-        placeholder = f"#{key}[i]"
-        if placeholder in string:
-            if find_next_letter(string, placeholder) == "%":
-                value *= 100
-            string = string.replace(placeholder, str(value))
-    return string
+
+    def replace(match: re.Match[str]) -> str:
+        index, decimals, percent = match.groups()
+        if isinstance(params, list):
+            if int(index) > len(params):
+                return match.group()
+            value = params[int(index) - 1]
+        else:
+            if index not in params:
+                return match.group()
+            value = params[index][0]
+
+        if percent:
+            value *= 100
+        text = str(round(value)) if decimals is None else f"{value:.{decimals}f}"
+        return text + percent
+
+    return PLACEHOLDER_PATTERN.sub(replace, string)
 
 
 def replace_pronouns(text: str) -> str:
